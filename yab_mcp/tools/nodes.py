@@ -10,7 +10,8 @@ def register(mcp: FastMCP):
     @mcp.tool(annotations=READ)
     def get_node_tree(owner: str) -> str:
         """Get the full node tree of a material, an object's Geometry Nodes modifier
-        ("Object" or "Object/Modifier"), a node group, or a world ("world").
+        ("Object" or "Object/Modifier"), a node group, a world ("world"),
+        or the compositor ("compositor" or "compositor/Effect").
 
         Returns nodes with bl_idname, settings (e.g. Math operation), inputs with
         default values or links, outputs, plus all links.

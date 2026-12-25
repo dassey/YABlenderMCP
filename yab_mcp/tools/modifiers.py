@@ -9,7 +9,7 @@ from ..connection import jparse, params_of, send
 def register(mcp: FastMCP):
     @mcp.tool(annotations=READ)
     def list_modifiers(object_name: str) -> str:
-        """List all modifiers on an object with their settings."""
+        """List all modifiers on an object with their settings (Geometry Nodes: also the node group's inputs)."""
         return send("list_modifiers", {"object_name": object_name})
 
     @mcp.tool(annotations=EDIT)
@@ -20,14 +20,20 @@ def register(mcp: FastMCP):
         "SOLIDIFY", "BEVEL", "REMESH", "DECIMATE", "SCREW", "WELD", "NODES"). settings is
         an object of property names to values, e.g. {"levels": 2}; object references
         take object names. Unknown settings list the valid ones; values that could
-        freeze Blender (subdivision > 6, array > 1000...) are refused.
+        freeze Blender (subdivision > 6, array > 1000...) are refused. For NODES, give
+        node_group and its inputs by name: {"node_group": "Scatter", "Density": 5}.
         """
         return send("add_modifier", params_of(object_name=object_name, type=type, name=name or None,
                                               settings=jparse(settings)))
 
     @mcp.tool(annotations=EDIT)
     def set_modifier_property(object_name: str, modifier_name: str, property: str, value: Any) -> str:
-        """Set a property on a modifier (value as a number, string, bool or list)."""
+        """Set a property on a modifier (value as a number, string, bool or list).
+
+        On a Geometry Nodes modifier, property can be a node group input, by name or identifier
+        (list_modifiers shows them); objects, materials, collections and images by name.
+        {"attribute": "name"} as value reads the input from an attribute.
+        """
         return send("set_modifier_property", {
             "object_name": object_name,
             "modifier_name": modifier_name,

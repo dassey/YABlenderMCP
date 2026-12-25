@@ -13,11 +13,17 @@ import numpy as np
 from mathutils import Euler, Matrix, Vector
 
 from . import register_handler
-from .common import object_mode, rounded, select_only, unit_scale_to_mm, world_bbox, check_path
+from .common import has_operator, is_splat, object_mode, rounded, select_only, unit_scale_to_mm, world_bbox, check_path
 
 
 def _import_3mf(fp, **kw):
     return _read_3mf(fp)
+
+
+def _import_spz(fp, **kw):
+    if not has_operator(bpy.ops.wm.spz_import):
+        raise ValueError(f".spz (Gaussian splats) needs Blender 5.3 or newer; this is {bpy.app.version_string}")
+    return bpy.ops.wm.spz_import(filepath=fp, **kw)
 
 
 _IMPORT_MAP = {
@@ -34,6 +40,7 @@ _IMPORT_MAP = {
     ".usdz": lambda fp, **kw: bpy.ops.wm.usd_import(filepath=fp, **kw),
     ".svg": lambda fp, **kw: bpy.ops.import_curve.svg(filepath=fp, **kw),
     ".3mf": _import_3mf,
+    ".spz": _import_spz,
 }
 
 _EXPORT_MAP = {
@@ -199,6 +206,23 @@ def import_file(filepath: str, options=None, target_size: float = 0.0, drop_to_g
     return result
 
 
+_KEEPS_POINTS = {".glb", ".gltf", ".abc", ".usd", ".usda", ".usdc", ".usdz"}  # the others skip point clouds
+
+
+def _check_splat_export(ext, objects):
+    """Blender can't export Gaussian splats and says nothing: refuse an empty file, warn about a partial one."""
+    splats = [o.name for o in objects if is_splat(o)]
+    if not splats:
+        return None
+    names = ", ".join(splats[:10])
+    if ext in _KEEPS_POINTS:
+        return f"Gaussian splats are exported as plain points, without their splat look: {names}"
+    if all(is_splat(o) or o.type in ("EMPTY", "LIGHT", "CAMERA") for o in objects):
+        raise ValueError(f"Blender can't export Gaussian splats, so the {ext} file would be empty ({names}). "
+                         "Keep them in a .blend (save_blend).")
+    return f"Gaussian splats can't be exported and are missing from the file: {names}"
+
+
 def export_file(filepath: str, options=None, objects: list = None) -> dict:
     """Export from Blender to a file (everything, or only the listed objects)."""
     check_path(filepath)
@@ -214,9 +238,13 @@ def export_file(filepath: str, options=None, objects: list = None) -> dict:
         object_mode()
         select_only([bpy.data.objects[n] for n in objects])
         kw.setdefault(_SELECTED_FLAG[ext], True)
+    only_selected = kw.get(_SELECTED_FLAG[ext])
+    warning = _check_splat_export(ext, bpy.context.selected_objects if only_selected else bpy.context.scene.objects)
     _EXPORT_MAP[ext](filepath, **kw)
 
     result = {"exported": True, "filepath": filepath}
+    if warning:
+        result["warning"] = warning
     if os.path.isfile(filepath):
         result["size_bytes"] = os.path.getsize(filepath)
     return result

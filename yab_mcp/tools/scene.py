@@ -37,7 +37,7 @@ def register(mcp: FastMCP):
                       params: Optional[dict[str, Any]] = None) -> str:
         """Create a new object in the scene and return its world bounding box.
 
-        Types: cube, sphere, ico_sphere, cylinder, cone, torus, plane, circle, grid,
+        Types: cube, sphere, ico_sphere, quad_sphere (all quads, Blender 5.3+), cylinder, cone, torus, plane, circle, grid,
         monkey, empty, camera, light, text, bezier_curve, bezier_circle, armature.
         rotation is in radians. scale is baked into the mesh (object scale stays 1).
         params go to the primitive operator, e.g. {"radius": 0.5, "depth": 2,

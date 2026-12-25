@@ -2,10 +2,10 @@
 
 import base64
 import json
-from typing import Optional
+from typing import Any, Optional
 
 from ..compat import EDIT, READ, FastMCP, Image
-from ..connection import get_connection, params_of, send
+from ..connection import get_connection, jparse, params_of, send
 
 
 def register(mcp: FastMCP):
@@ -76,3 +76,22 @@ def register(mcp: FastMCP):
     def get_render_status() -> str:
         """Progress of the background render started by render_animation (running, frames done)."""
         return send("get_render_status")
+
+    @mcp.tool(annotations=READ)
+    def get_compositor_effects() -> str:
+        """The scene's compositor effects (Blender 5.3+) in the order they are applied, with their inputs."""
+        return send("get_compositor_effects")
+
+    @mcp.tool(annotations=EDIT)
+    def set_compositor_effect(name: str, effect: str = "", settings: Any = None, enabled: Optional[bool] = None,
+                              remove: bool = False) -> str:
+        """Add, change or remove a post-processing effect on the render (Blender 5.3+).
+
+        A new name adds an effect at the end of the stack. effect: one of Blender's own (Bloom, Vignette,
+        Film Grain, Chromatic Aberration, Sepia, Split Toning, Tune Image, Unsharp Mask, Sensor Noise),
+        a compositor node group in this file, or "empty" to build with add_node (owner
+        "compositor/<name>"); left out, name is used. settings: input names to values, listed in the
+        result. enabled turns it on or off, remove=True deletes it. Example: name="Bloom".
+        """
+        return send("set_compositor_effect", params_of(name=name, effect=effect or None, settings=jparse(settings),
+                                                       enabled=enabled, remove=remove))

@@ -79,6 +79,160 @@ def unit_scale_to_mm() -> float:
     return bpy.context.scene.unit_settings.scale_length * 1000.0
 
 
+def has_operator(op) -> bool:
+    """Does this Blender version have the operator? (bpy.ops hands out any name.)"""
+    try:
+        op.get_rna_type()
+        return True
+    except KeyError:
+        return False
+
+
+def is_splat(obj) -> bool:
+    """A 3D Gaussian splat (a point cloud type since Blender 5.3)."""
+    return obj.type == "POINTCLOUD" and getattr(obj.data, "type", "") == "GAUSSIAN_SPLAT"
+
+
+_ID_COLLECTIONS = {"Object": "objects", "Material": "materials", "Collection": "collections", "Image": "images",
+                   "Texture": "textures", "NodeTree": "node_groups", "GeometryNodeTree": "node_groups",
+                   "CompositorNodeTree": "node_groups", "VectorFont": "fonts", "Sound": "sounds", "Scene": "scenes",
+                   "Text": "texts", "Mask": "masks"}
+
+
+def resolve_id(prop, value):
+    """Turn a data-block name into the data-block a pointer property expects."""
+    if not isinstance(value, str) or prop.type != "POINTER":
+        return value
+    kind = prop.fixed_type.identifier
+    if not value:
+        return None
+    if kind == "Object":
+        return get_object(value)
+    if kind not in _ID_COLLECTIONS:
+        return value
+    block = getattr(bpy.data, _ID_COLLECTIONS[kind]).get(value)
+    if block is None:
+        raise ValueError(f"{kind} '{value}' not found")
+    return block
+
+
+# Inputs of a node group used by a Geometry Nodes modifier or a compositor effect. Blender 5.2 replaced the
+# custom properties (mod["Socket_2"]) with mod.properties.inputs.Socket_2.value.
+
+def _group_sockets(owner):
+    if owner.node_group is None:
+        return []
+    return [i for i in owner.node_group.interface.items_tree
+            if i.item_type == "SOCKET" and i.in_out == "INPUT" and i.socket_type != "NodeSocketGeometry"]
+
+
+def _input_struct(owner, socket):
+    """The Blender 5.2+ property group of one input, or None (older Blender, or an input without a value)."""
+    return getattr(getattr(getattr(owner, "properties", None), "inputs", None), socket.identifier, None)
+
+
+def group_inputs(owner) -> list:
+    """Name, identifier, type and current value of every node group input."""
+    result = []
+    for socket in _group_sockets(owner):
+        entry = {"name": socket.name, "identifier": socket.identifier,
+                 "type": socket.socket_type.removeprefix("NodeSocket")}
+        if hasattr(owner, "properties"):
+            data = _input_struct(owner, socket)
+            if data is None or not hasattr(data, "value"):
+                continue
+            value = data.value
+            if getattr(data, "type", "") == "ATTRIBUTE":
+                entry["attribute"] = data.attribute_name
+        else:
+            value = owner.get(socket.identifier)
+            if socket.socket_type == "NodeSocketMenu":
+                value = next((i[1] for i in _old_menu_items(owner, socket) if i[4] == value), value)
+            if owner.get(f"{socket.identifier}_use_attribute"):
+                entry["attribute"] = owner.get(f"{socket.identifier}_attribute_name")
+        if isinstance(value, bpy.types.ID):
+            value = value.name
+        elif isinstance(value, float):
+            value = round(value, 6)
+        elif hasattr(value, "__len__") and not isinstance(value, str):
+            value = [round(v, 6) if isinstance(v, float) else v for v in value]
+        entry["value"] = value
+        result.append(entry)
+    return result
+
+
+def _old_menu_items(owner, socket):
+    return owner.id_properties_ui(socket.identifier).as_dict().get("items") or []
+
+
+def _old_input_value(owner, socket, value):
+    """Blender 5.1 keeps inputs as custom properties, which must get exactly the socket's type."""
+    kind = socket.socket_type
+    current = owner.get(socket.identifier)
+    for name in ("Object", "Material", "Collection", "Image"):
+        if kind == f"NodeSocket{name}" and isinstance(value, str):
+            if not value:
+                return None
+            return get_object(value) if name == "Object" else resolve_id(socket.bl_rna.properties["default_value"], value)
+    if kind.startswith("NodeSocketFloat"):
+        return float(value)
+    if kind.startswith("NodeSocketInt"):
+        return int(value)
+    if kind == "NodeSocketBool":
+        return bool(value)
+    if current is not None and hasattr(current, "__len__") and not isinstance(current, str):
+        if not isinstance(value, (list, tuple)) or len(value) != len(current):
+            raise ValueError(f"'{socket.name}' needs a list of {len(current)} numbers")
+        return [float(v) for v in value]
+    if kind == "NodeSocketMenu" and isinstance(value, str):
+        items = _old_menu_items(owner, socket)
+        numbers = {i[1]: i[4] for i in items} | {i[0]: i[4] for i in items}
+        if value not in numbers:
+            raise ValueError(f"'{value}' is not an option of '{socket.name}'. Valid: {', '.join(i[1] for i in items)}")
+        return numbers[value]
+    return value
+
+
+def set_group_input(owner, key: str, value):
+    """Set a node group input by name or identifier; {"attribute": "name"} reads it from an attribute."""
+    sockets = _group_sockets(owner)
+    found = [s for s in sockets if s.identifier == key] or [s for s in sockets if s.name == key]
+    if not found:
+        raise KeyError(key)
+    if len(found) > 1:
+        raise ValueError(f"Several inputs are called '{key}'; use the identifier: "
+                         f"{', '.join(s.identifier for s in found)}")
+    socket = found[0]
+    attribute = value.get("attribute") if isinstance(value, dict) else None
+    if isinstance(value, dict) and not attribute:
+        raise ValueError('Pass a value, or {"attribute": "name"}')
+    if not hasattr(owner, "properties"):
+        ident = socket.identifier
+        if attribute:
+            owner[f"{ident}_use_attribute"] = True
+            owner[f"{ident}_attribute_name"] = attribute
+            return
+        owner[ident] = _old_input_value(owner, socket, value)
+        if f"{ident}_use_attribute" in owner:
+            owner[f"{ident}_use_attribute"] = False
+        return
+    data = _input_struct(owner, socket)
+    if data is None or not hasattr(data, "value"):
+        raise ValueError(f"'{socket.name}' ({socket.socket_type}) has no value that can be set")
+    if attribute:
+        if "attribute_name" not in data.bl_rna.properties:
+            raise ValueError(f"'{socket.name}' can't read an attribute")
+        data.type = "ATTRIBUTE"
+        data.attribute_name = attribute
+        return
+    prop = data.bl_rna.properties["value"]
+    if prop.type == "INT" and isinstance(value, float) and value.is_integer():
+        value = int(value)
+    data.value = resolve_id(prop, value)
+    if getattr(data, "type", "") == "ATTRIBUTE":
+        data.type = "VALUE"
+
+
 def _addon_prefs():
     addon = bpy.context.preferences.addons.get(__package__.split(".")[0])
     return addon.preferences if addon else None

@@ -7,7 +7,7 @@ import tempfile
 import bpy
 
 from . import register_handler
-from .common import check_path
+from .common import check_path, group_inputs, set_group_input
 
 _EEVEE_IDS = ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT")
 _ENGINE_ALIASES = {
@@ -249,6 +249,97 @@ def get_render_status() -> dict:
     return status
 
 
+_ESSENTIAL_EFFECTS = "nodes/compositing_nodes_essentials.blend"  # bundled with Blender, no download
+
+
+def _compositor_effects():
+    effects = getattr(bpy.context.scene, "compositor_effects", None)
+    if effects is None:
+        raise ValueError(f"Compositor effects need Blender 5.3 or newer; this is {bpy.app.version_string}. "
+                         "Here the scene has one compositor node group (owner \"compositor\" in the node tools)")
+    return effects
+
+
+def _effect_inputs(effect):
+    inputs = group_inputs(effect)
+    return inputs[1:] if inputs and inputs[0]["type"] == "Color" else inputs  # the first is the incoming image
+
+
+def _effect_info(effect):
+    return {"name": effect.name, "node_group": effect.node_group.name if effect.node_group else None,
+            "render": effect.enable_for_render, "preview": effect.enable_for_preview,
+            "inputs": _effect_inputs(effect), "owner_for_node_tools": f"compositor/{effect.name}"}
+
+
+def _effect_group(name):
+    """A compositor node group: a new pass-through one, one in this file, or one of Blender's own effects."""
+    if name.lower() == "empty":
+        group = bpy.data.node_groups.new("Effect", "CompositorNodeTree")
+        group.interface.new_socket("Image", in_out="INPUT", socket_type="NodeSocketColor")
+        group.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+        source, output = group.nodes.new("NodeGroupInput"), group.nodes.new("NodeGroupOutput")
+        source.location, output.location = (-300, 0), (300, 0)
+        group.links.new(source.outputs[0], output.inputs[0])
+        return group
+    own = {g.name.lower(): g for g in bpy.data.node_groups if g.bl_idname == "CompositorNodeTree"}
+    if name.lower() in own:
+        return own[name.lower()]
+    path = os.path.join(bpy.utils.system_resource("DATAFILES", path="assets"), *_ESSENTIAL_EFFECTS.split("/"))
+    bundled = []
+    if os.path.isfile(path):
+        with bpy.data.libraries.load(path, assets_only=True) as (source, target):
+            bundled = list(source.node_groups)
+            target.node_groups = [n for n in bundled if n.lower() == name.lower()]
+        if target.node_groups:
+            return target.node_groups[0]
+    raise ValueError(f"No compositor effect '{name}'. Use empty, a compositor node group in this file, or one of "
+                     f"Blender's: {', '.join(sorted(bundled))}")
+
+
+def get_compositor_effects() -> dict:
+    """The scene's compositor effects, in the order they are applied to the render."""
+    return {"effects": [_effect_info(e) for e in _compositor_effects()],
+            "use_compositing": bpy.context.scene.render.use_compositing}
+
+
+def set_compositor_effect(name: str, effect: str = "", settings: dict = None, enabled: bool = None,
+                          remove: bool = False) -> dict:
+    """Add (as the last effect), change or remove a compositor effect."""
+    effects = _compositor_effects()
+    item = effects.get(name)
+    if remove:
+        if item is None:
+            raise ValueError(f"No compositor effect '{name}'. Effects: {', '.join(e.name for e in effects) or 'none'}")
+        effects.remove(item)
+        return {"removed": name}
+    created = item is None
+    if created:
+        group = _effect_group(effect or name)
+        item = effects.new(name)
+        item.node_group = group
+    elif effect:
+        item.node_group = _effect_group(effect)
+    try:
+        for key, value in (settings or {}).items():
+            try:
+                set_group_input(item, key, value)
+            except KeyError:
+                raise ValueError(f"'{key}' is not an input of '{item.name}'. Inputs: "
+                                 f"{', '.join(i['name'] for i in _effect_inputs(item))}") from None
+    except Exception:
+        if created:
+            effects.remove(item)
+        raise
+    if enabled is not None:
+        item.enable_for_render = item.enable_for_preview = enabled
+    result = _effect_info(item)
+    if not bpy.context.scene.render.use_compositing:
+        result["warning"] = "Compositing is off for renders (set_properties scene render.use_compositing)"
+    return result
+
+
+register_handler("get_compositor_effects", get_compositor_effects)
+register_handler("set_compositor_effect", set_compositor_effect)
 register_handler("get_render_settings", get_render_settings)
 register_handler("set_render_settings", set_render_settings)
 register_handler("set_render_device", set_render_device)

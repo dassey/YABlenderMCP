@@ -20,7 +20,7 @@ def register(mcp: FastMCP, groups: list[str]):
     @mcp.tool(annotations=READ)
     def get_usage_guide() -> str:
         """How to work well with these Blender tools: what is available, which tool to use for
-        what, how to check results, units, undo, the 3D-print and 2D-to-3D workflows, Blender 5.1
+        what, how to check results, units, undo, the 3D-print and 2D-to-3D workflows, Blender 5
         API pitfalls and what errors mean. Read it once before multi-step work."""
         return guide_text() + f"\n\nTool groups enabled in this session: {', '.join(groups)}."
 

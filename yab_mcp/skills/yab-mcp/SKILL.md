@@ -1,6 +1,6 @@
 ---
 name: yab-mcp
-description: Playbook for driving Blender 5.1 through the YABlenderMCP tools - modeling, materials, lighting, animation, rendering, 3D-print preparation for Bambu Lab printers, and turning 2D drawings into 3D models. Use whenever a task touches Blender or these tools. Covers what is available, which tool to use for what, how to check results, units, undo, and what the errors mean.
+description: Playbook for driving Blender 5.1 to 5.3 through the YABlenderMCP tools - modeling, materials, lighting, animation, rendering, 3D-print preparation for Bambu Lab printers, and turning 2D drawings into 3D models. Use whenever a task touches Blender or these tools. Covers what is available, which tool to use for what, how to check results, units, undo, and what the errors mean.
 ---
 
 # Working in Blender with YABlenderMCP
@@ -42,6 +42,8 @@ Rules:
 | Position one object against another | `place_object`; exact values: `set_transform` (`relative`, `degrees`) |
 | Change any property (light power, lens, modifier or render settings) | `get_properties` / `set_properties` with data paths like `data.energy`, `modifiers["Bevel"].segments` |
 | Whole-mesh edits | `mesh_operation` (decimate, remesh_voxel, solidify, mirror, bevel, subdivide, fill_holes, convex_hull, ...), `boolean_operation`, `add_modifier` |
+| Geometry Nodes inputs | `set_modifier_property` with the input's name (`list_modifiers` shows names and values); works the same in every version |
+| Glow, vignette, film grain and other post effects | `set_compositor_effect` (Blender 5.3+), e.g. `{"name": "Bloom"}`; check with `render_frame` |
 | Materials | `create_material` (presets: plastic, metal, glass, rubber, ...), `create_pbr_material` (a local texture folder), `assign_material` |
 | Lights, camera, background | `create_light_rig`, `create_camera`, `point_at`, `frame_camera`, `set_world` |
 | Animation | `set_keyframe`, `add_constraint`, `create_turntable`; check with `capture_views` `frames` |
@@ -82,13 +84,22 @@ Build joints, pins and sockets with `create_sdf_part`. The result is always clos
 - Pre-imported: `bpy`, `bmesh`, `mathutils` (`Vector`, `Matrix`, `Euler`, `Quaternion`), `math`, `np`, `C` (context), `D` (data).
 - Assign `result` to get JSON back; `print` for logs. Code that runs past `timeout` seconds is stopped. The whole run is one undo step.
 - Prefer a structured tool when one exists: it validates input and returns measurements.
-- Blender 5.1 API:
+- Blender 5 API (`get_blender_info` shows the version):
   - EEVEE is `BLENDER_EEVEE` (`BLENDER_EEVEE_NEXT` is gone).
   - `Action.fcurves` is gone; use `bpy_extras.anim_utils.action_get_channelbag_for_slot`.
   - `mesh.use_auto_smooth` is gone; use `bpy.ops.object.shade_auto_smooth`.
   - OBJ, STL, PLY, USD and Alembic import/export live in `bpy.ops.wm` (`obj_import`, `stl_export`, ...); FBX and glTF stay in `import_scene` / `export_scene`.
   - `Material.use_nodes` and `World.use_nodes` are deprecated; work with `node_tree` (set `use_nodes = True` only when `node_tree` is None).
   - Set `image_settings.media_type` before `file_format`.
+- New in 5.2:
+  - Geometry Nodes inputs are `mod.properties.inputs.Socket_2.value` (`.type = "ATTRIBUTE"` and `.attribute_name` for attributes). The old `mod["Socket_2"]` fails.
+  - Socket identifiers of the Compare and Random Value nodes changed; look them up with `get_node_type_info`.
+  - New: `GeometryNodeMeshBevel`, list nodes, Principled BSDF `Thin Wall`; edit-mode operators `mesh.flatten`, `mesh.space_edge_loops_evenly`.
+- New in 5.3:
+  - The compositor is a stack, `scene.compositor_effects`; `scene.compositing_node_group` is deprecated.
+  - Gaussian splats: `.spz` and splat `.ply` import as point clouds with `data.type == "GAUSSIAN_SPLAT"`. They can't be exported or printed, and rotation or scale can't be applied to them.
+  - `create_object` `quad_sphere`; `mesh.relax_edge_loops`, `mesh.curve_edge_loops_between_selected`; Principled BSDF `Transmission Dispersion Scale` (rainbow glass).
+  - A Sky Texture's sun disc now lights the scene in EEVEE; turn off Sun Disc for the old look.
 
 ## Errors
 
@@ -101,6 +112,8 @@ Build joints, pins and sockets with `create_sdf_part`. The result is always clos
 | Viewport images need Blender's UI | Headless mode. Use `render_frame` or `compare_silhouette`. |
 | Python code is turned off | The user turned off Allow Python code. Use the structured tools; if code is really needed, ask the user. |
 | blocked a network connection / blocked subprocess.Popen (or a thread, ctypes...) | Python sent by you may not use the internet or start programs (user preference). Do it without that, or ask the user. |
+| `blocked`: AI-sent code may not give Blender internet access | Online access, online asset libraries and extension repositories are the user's choice. Your change was undone; ask the user for local files. |
+| ... needs Blender 5.3 or newer | The feature isn't in the running version. Use the alternative in the message. |
 | ... is outside the allowed folders | Use a path inside the user's allowed folders, or ask the user. |
 | Invalid parameters for ... | The message lists the expected parameters. |
 | A tool you expect is missing | `YAB_MCP_TOOLSETS` limits the tool groups; `execute_blender_code` is always there. |

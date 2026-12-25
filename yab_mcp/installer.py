@@ -30,6 +30,7 @@ PACKAGE = os.path.dirname(os.path.abspath(__file__))
 ADDON_SRC = os.path.join(PACKAGE, "addon")
 SKILL = os.path.join(PACKAGE, "skills", "yab-mcp")
 MIN_BLENDER = (5, 1)
+TESTED_BLENDER = ((5, 1), (5, 2), (5, 3))
 _SETTINGS = ("port", "token", "auto_start", "allow_code", "isolate_code", "allowed_folders")
 
 # Runs inside Blender in background mode. Arguments after "--": action, zip path, port ("" = keep),
@@ -189,8 +190,9 @@ def find_blender(explicit):
     others = [p for v, p in usable if p != path]
     if others:
         print(f"  (also found: {', '.join(others)}; use --blender to pick another)")
-    if version[:2] != MIN_BLENDER:
-        print(f"  Note: tested with Blender {'.'.join(map(str, MIN_BLENDER))}; {'.'.join(map(str, version[:2]))} is untested")
+    if version[:2] not in TESTED_BLENDER:
+        print(f"  Note: tested with Blender {', '.join('.'.join(map(str, v)) for v in TESTED_BLENDER)}; "
+              f"{'.'.join(map(str, version[:2]))} is untested")
     return path
 
 

@@ -78,7 +78,7 @@ def register(mcp: FastMCP):
     def search_api(query: str, limit: int = 40) -> str:
         """Search this Blender's Python API (operators and types) by words, e.g. "bevel", "uv unwrap".
 
-        Use before guessing operator names - Blender 5.1 renamed and removed several.
+        Use before guessing operator names - Blender 5 renamed and removed several.
         """
         return send("search_api", {"query": query, "limit": limit})
 

@@ -10,7 +10,8 @@ _BASE_NODE_PROPS = {p.identifier for p in bpy.types.Node.bl_rna.properties}
 
 
 def _get_tree(owner: str):
-    """Resolve a node tree from a material, an object (its Geometry Nodes modifier), a node group or a world."""
+    """Resolve a node tree from a material, an object (its Geometry Nodes modifier), a node group, a world or
+    the compositor."""
     # Try material first
     mat = bpy.data.materials.get(owner)
     if mat is not None:
@@ -35,7 +36,26 @@ def _get_tree(owner: str):
     if world is not None and world.node_tree is not None:
         return world.node_tree
 
+    kind, _, effect_name = owner.partition("/")
+    if kind == "compositor":
+        return _compositor_tree(effect_name)
+
     raise ValueError(f"No material, object, node group or world named '{owner}' found")
+
+
+def _compositor_tree(effect_name):
+    """The active (or named) effect's node group; before Blender 5.3 the scene has a single one."""
+    scene = bpy.context.scene
+    effects = getattr(scene, "compositor_effects", None)
+    if effects is None:
+        if scene.compositing_node_group is None:
+            raise ValueError("The scene has no compositor node group")
+        return scene.compositing_node_group
+    effect = effects.get(effect_name) if effect_name else (effects.active or next(iter(effects), None))
+    if effect is None or effect.node_group is None:
+        raise ValueError(f"No compositor effect '{effect_name}' with a node group. Effects: "
+                         f"{', '.join(e.name for e in effects) or 'none (add one with set_compositor_effect)'}")
+    return effect.node_group
 
 
 def _socket_value(sock):

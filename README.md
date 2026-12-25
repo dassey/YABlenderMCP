@@ -2,16 +2,16 @@
 
 <!-- mcp-name: io.github.dassey/yablendermcp -->
 
-YABlenderMCP (short name `yab-mcp`) is an MCP server that lets an AI agent work in Blender 5.1 on your computer: modeling, materials, lighting, animation, rendering and 3D-print preparation.
+YABlenderMCP (short name `yab-mcp`) is an MCP server that lets an AI agent work in Blender 5.1 to 5.3 on your computer: modeling, materials, lighting, animation, rendering and 3D-print preparation.
 
-- 106 tools, 4 prompts, and a skill that teaches the AI how to use them.
+- 108 tools, 4 prompts, and a skill that teaches the AI how to use them.
 - Local only. No API keys, no accounts, no telemetry. The MCP server refuses network connections to any machine except this one.
 - Every tool call that changes the scene is one Ctrl+Z step.
 - Measured checks instead of guesswork: multi-angle captures, silhouette match against a drawing, printability and clearance checks for Bambu Lab printers.
 
 ## Requirements
 
-- **Blender 5.1** (tested with 5.1.2) on Windows, macOS or Linux.
+- **Blender 5.1, 5.2 LTS or 5.3** (tested with 5.1.2, 5.2.6 and 5.3.1) on Windows, macOS or Linux.
 - **Python 3.10 or newer**, separate from Blender's own Python. The only Python package needed is `mcp`, which is installed for you; numpy and OpenVDB come with Blender.
 - No GPU needed (Cycles uses one if present). Internet is only needed to download; after that everything runs offline.
 
@@ -93,7 +93,7 @@ For development on Windows, `install_addon.bat` copies source changes into the i
 
 Follow these steps in order.
 
-1. Check `python --version` is 3.10 or newer (on Windows, `py -3 --version` if `python` is missing). Check that Blender 5.1 is installed. If either is missing, stop and ask the user to install it. Blender downloads: https://www.blender.org/download/ (older versions: https://download.blender.org/release/).
+1. Check `python --version` is 3.10 or newer (on Windows, `py -3 --version` if `python` is missing). Check that Blender 5.1 or newer is installed. If either is missing, stop and ask the user to install it. Blender downloads: https://www.blender.org/download/ (older versions: https://download.blender.org/release/).
 2. Ask the user to close Blender. The installer refuses to run while Blender is open, because Blender would overwrite the new preferences when it quits.
 3. Install exactly as in [Install](#install): `pip install yab-mcp` and `yab-mcp install`, or the clone route. If your client supports Agent Skills, add `--skill-dir "<your client's skills folder>"`.
    - Success: exit code 0 and a last line starting with `OK:`.
@@ -101,7 +101,7 @@ Follow these steps in order.
    - Any other `FAILED:` line: report it to the user word for word.
 4. Register the server in your MCP client with exactly the entry the installer printed: `command`, `args` and `env`, including `YAB_MCP_TOKEN`. Don't replace `command` with a bare `python`, which may be a Python without the package.
 5. Tell the user to restart the MCP client and open Blender. The server starts by itself; the YABlenderMCP tab (N panel) shows "Running on 127.0.0.1:9001".
-6. With Blender open, verify: run the entry's `command` with its `args` plus `--check`, with the entry's `env` set (for example `YAB_MCP_TOKEN=<token> python -m yab_mcp --check`). It must exit with code 0 and print `MCP server OK: 106 tools` and `... reachable on port 9001`.
+6. With Blender open, verify: run the entry's `command` with its `args` plus `--check`, with the entry's `env` set (for example `YAB_MCP_TOKEN=<token> python -m yab_mcp --check`). It must exit with code 0 and print `MCP server OK: 108 tools` and `... reachable on port 9001`.
 
 Don't:
 
@@ -111,7 +111,7 @@ Don't:
 
 ### Using the tools
 
-`yab_mcp/skills/yab-mcp/SKILL.md` is the playbook for the AI. It covers what is available, which tool to use for what, how to check results, units, undo, the 3D-print and 2D-to-3D workflows, Blender 5.1 API pitfalls and what each error means. It reaches the model in two ways:
+`yab_mcp/skills/yab-mcp/SKILL.md` is the playbook for the AI. It covers what is available, which tool to use for what, how to check results, units, undo, the 3D-print and 2D-to-3D workflows, Blender 5 API pitfalls and what each error means. It reaches the model in two ways:
 
 - **Every MCP client:** the server serves it as the `get_usage_guide` tool and the `yab-mcp://guide` resource, and the connect instructions tell the model to read it.
 - **Clients with Agent Skills support:** run the installer with `--skill-dir`, or copy `yab_mcp/skills/yab-mcp` into the client's skills folder. It then loads by itself for Blender tasks.
@@ -187,7 +187,7 @@ Protections:
 - The add-on listens on 127.0.0.1 only. The token (set by the installer) is checked on every command, so other programs and user accounts on the computer can't use it.
 - A connection that sends anything other than JSON (for example a web page probing the port) is dropped before anything runs.
 - The MCP server process blocks network connections to anything except this computer and `YAB_MCP_HOST`.
-- While AI-sent Python runs, it can't use the internet or start programs, threads or native libraries (**Block internet and programs in Python code**, on by default). Functions it leaves behind (timers, handlers) stay blocked too. This stops ordinary injected code, but it is not a sandbox: turn **Allow Python code** off for a hard guarantee.
+- While AI-sent Python runs, it can't use the internet or start programs, threads or native libraries (**Block internet and programs in Python code**, on by default). Functions it leaves behind (timers, handlers) stay blocked too. If it turns on Blender's online access or adds an online asset library or extension repository, that is undone before Blender can use it. This stops ordinary injected code, but it is not a sandbox: turn **Allow Python code** off for a hard guarantee.
 - **Allowed folders** (empty by default) limits where the file tools may read and write, separated by `;`. Python code is not limited by it.
 - `open_blend` loads files with embedded scripts disabled. `get_api_docs` only reads modules Blender has already loaded.
 - Scene-changing calls are refused while a render is running; `save_checkpoint` saves a copy of the scene before risky work.
@@ -221,7 +221,7 @@ Tool arguments are shown as the client sends them (JSON). Lengths are in scene u
 |---|---|
 | `get_scene_info` | Objects with type, location, size and vertex counts. Filter with `query` (name) and `types`; paginate with `limit` / `offset`. `fields`: `ground`, `bbox`, `rotation`, `scale`, `materials`, `modifiers`, `collections`. |
 | `get_object_info` | Full details of one object. |
-| `create_object` | `type`: cube, sphere, ico_sphere, cylinder, cone, torus, plane, circle, grid, monkey, empty, camera, light, text, bezier_curve, bezier_circle, armature. `params` go to Blender's operator: `{"type": "cylinder", "params": {"radius": 0.5, "depth": 2, "vertices": 6}}`, `{"type": "text", "params": {"body": "Hello"}}`. Returns the bounding box. |
+| `create_object` | `type`: cube, sphere, ico_sphere, quad_sphere (Blender 5.3+), cylinder, cone, torus, plane, circle, grid, monkey, empty, camera, light, text, bezier_curve, bezier_circle, armature. `params` go to Blender's operator: `{"type": "cylinder", "params": {"radius": 0.5, "depth": 2, "vertices": 6}}`, `{"type": "text", "params": {"body": "Hello"}}`. Returns the bounding box. |
 | `place_object` | `{"name": "Lamp", "target": "Table", "position": "on_top"}`. Positions: `on_top`, `below`, `left`, `right`, `front`, `back`, `center`, `on_ground`. Optional `gap`. Uses bounding boxes, so no coordinate guessing. |
 | `set_transform` | Location / rotation / scale; `relative: true` adds to the current value, `degrees: true` for rotation in degrees. |
 | `duplicate_object`, `delete_objects`, `rename_object`, `select_objects` | As named. `duplicate_object` takes `linked` and `offset`. |
@@ -256,7 +256,7 @@ Tool arguments are shown as the client sends them (JSON). Lengths are in scene u
 | Tool | Use |
 |---|---|
 | `add_modifier` | `{"object_name": "Box", "type": "BEVEL", "settings": {"width": 0.05, "segments": 3}}`. Wrong setting names list the valid ones; extreme values (e.g. subdivision levels above 6) are refused. |
-| `set_modifier_property`, `apply_modifier`, `remove_modifier`, `list_modifiers` | Edit, apply, remove, inspect. |
+| `set_modifier_property`, `apply_modifier`, `remove_modifier`, `list_modifiers` | Edit, apply, remove, inspect. On a Geometry Nodes modifier, `property` can be a node group input by name: `{"object_name": "Box", "modifier_name": "Scatter", "property": "Density", "value": 5}`. |
 | `boolean_operation` | `{"target": "Plate", "cutter": "Hole", "operation": "DIFFERENCE"}`; solver EXACT, FLOAT or MANIFOLD; the cutter is hidden afterwards by default. |
 | `mesh_operation` | Whole-mesh edits without edit mode: merge_by_distance, recalculate_normals, flip_normals, triangulate, quads_from_tris, subdivide, smooth_vertices, shade_smooth, shade_flat, shade_auto_smooth, decimate, remesh_voxel, fill_holes, dissolve_degenerate, delete_loose, separate_loose, separate_by_material, solidify, mirror, bevel, uv_smart_project, convex_hull. Example: `{"name": "Scan", "operation": "decimate", "params": {"ratio": 0.3}}`. |
 | `get_mesh_data`, `set_vertex_positions`, `get_vertex_groups`, `set_vertex_group` | Vertex-level read/write. |
@@ -265,7 +265,7 @@ Tool arguments are shown as the client sends them (JSON). Lengths are in scene u
 
 | Tool | Use |
 |---|---|
-| `get_node_tree` | Nodes and links of a material, an object's Geometry Nodes (`"Obj"` or `"Obj/Modifier"`), a node group or the world. |
+| `get_node_tree` | Nodes and links of a material, an object's Geometry Nodes (`"Obj"` or `"Obj/Modifier"`), a node group, the world or the compositor (`"compositor"` or `"compositor/Effect"`). |
 | `get_node_type_info` | Real sockets and settings of a node type in this Blender version, e.g. `GeometryNodeMeshCube`. Unknown names get suggestions. |
 | `add_node`, `connect_nodes`, `set_node_value`, `set_node_property`, `remove_node` | Build trees. Sockets by name, identifier or index; `set_node_property` sets things like Math `operation`. |
 | `create_geometry_nodes` | Adds a Geometry Nodes modifier with an empty, wired node group. |
@@ -298,13 +298,14 @@ Tool arguments are shown as the client sends them (JSON). Lengths are in scene u
 | `set_render_device` | `{"device": "AUTO"}` renders Cycles on the GPU: OptiX on NVIDIA RTX cards, then CUDA, HIP, oneAPI, Metal; CPU if none. |
 | `render_frame` | Renders and returns the image (`max_size` preview); `output_path` keeps the file. |
 | `render_animation` | In the UI it renders in the background and returns at once; poll `get_render_status`. `wait: true` blocks. Use a frame placeholder: `"//render/frame_####"`. |
+| `set_compositor_effect`, `get_compositor_effects` | Post effects on the render (Blender 5.3+): `{"name": "Bloom", "settings": {"Strength": 0.5}}`. Blender's own effects (Bloom, Vignette, Film Grain, Sepia, ...), a node group in the file, or `empty` to build one. `enabled`, `remove`. |
 
 ### Files
 
 | Tool | Use |
 |---|---|
-| `import_file` | FBX, OBJ, glTF/GLB, STL, PLY, Alembic, USD (usd/usda/usdc/usdz), SVG (as curves), 3MF (geometry, including Bambu Studio projects). `target_size`, `drop_to_ground`, `center` normalise the import. |
-| `export_file` | FBX, OBJ, glTF/GLB, STL, PLY, Alembic, USD; whole scene or `objects`. For printing use `export_print`. |
+| `import_file` | FBX, OBJ, glTF/GLB, STL, PLY, Alembic, USD (usd/usda/usdc/usdz), SVG (as curves), 3MF (geometry, including Bambu Studio projects), Gaussian splats (SPZ and PLY, Blender 5.3+). `target_size`, `drop_to_ground`, `center` normalise the import. |
+| `export_file` | FBX, OBJ, glTF/GLB, STL, PLY, Alembic, USD; whole scene or `objects`. For printing use `export_print`. Blender can't export Gaussian splats; the tool says so instead of writing an empty file. |
 | `save_blend`, `open_blend`, `save_checkpoint` | Save; open (refuses to drop unsaved changes unless `discard_changes: true`); timestamped copy. |
 | `list_directory`, `list_blend_contents`, `append_from_blend` | Browse folders, look inside another .blend, append or link from it. |
 | `list_asset_libraries` | Your local asset libraries (Preferences > File Paths) and their .blend files. |

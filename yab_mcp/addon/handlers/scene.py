@@ -4,7 +4,7 @@ import bpy
 import mathutils
 
 from . import register_handler
-from .common import get_object, object_mode, rounded, select_only, unit_scale_to_mm, world_bbox
+from .common import get_object, has_operator, is_splat, object_mode, rounded, select_only, unit_scale_to_mm, world_bbox
 
 
 def _evaluated_bbox(obj):
@@ -166,6 +166,7 @@ _PRIMITIVES = {
     "torus": bpy.ops.mesh.primitive_torus_add,
     "plane": bpy.ops.mesh.primitive_plane_add,
     "circle": bpy.ops.mesh.primitive_circle_add,
+    "quad_sphere": bpy.ops.mesh.primitive_quad_sphere_add,  # Blender 5.3+
     "grid": bpy.ops.mesh.primitive_grid_add,
     "monkey": bpy.ops.mesh.primitive_monkey_add,
     "empty": bpy.ops.object.empty_add,
@@ -187,6 +188,9 @@ def create_object(type: str, name: str = "", location=None, rotation=None, scale
     key = type.lower()
     if key not in _PRIMITIVES:
         raise ValueError(f"Unknown object type '{type}'. Valid: {', '.join(_PRIMITIVES)}")
+    if not has_operator(_PRIMITIVES[key]):
+        raise ValueError(f"'{key}' needs a newer Blender (this is {bpy.app.version_string}). "
+                         "Instead of quad_sphere use sphere or ico_sphere")
 
     object_mode()
     op_params = dict(params or {})
@@ -411,6 +415,10 @@ def join_objects(names: list, new_name: str = "") -> dict:
 def apply_transforms(names: list, location: bool = False, rotation: bool = True, scale: bool = True) -> dict:
     """Bake rotation/scale (and optionally location) into the object data."""
     objs = [get_object(n) for n in names]
+    splats = [o.name for o in objs if is_splat(o)]
+    if splats and (rotation or scale):
+        raise ValueError(f"Blender can't apply rotation or scale to Gaussian splats correctly ({', '.join(splats)}): "
+                         "the splats' own size, rotation and colour would not follow. Leave the object transform as it is.")
     object_mode()
     for o in objs:
         if o.data is not None and o.data.users > 1:

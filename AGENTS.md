@@ -15,7 +15,7 @@ Guide for AI agents working on or with this project.
 
 ## What This Project Is
 
-**YABlenderMCP** — a custom MCP (Model Context Protocol) server that gives AI agents full control over Blender 5.1. Built from scratch because the user doesn't trust third-party MCPs that need API keys or phone home to external services.
+**YABlenderMCP** — a custom MCP (Model Context Protocol) server that gives AI agents full control over Blender (5.1 to 5.3). Built from scratch because the user doesn't trust third-party MCPs that need API keys or phone home to external services.
 
 **Core principle:** No external APIs. No keys. No cloud. No telemetry. Everything runs locally. If you're tempted to add a dependency on any external service — don't. Anything that would need a network connection is listed to the user for approval first, never added silently.
 
@@ -73,7 +73,7 @@ logo.jpg, LICENSE (MIT), README.md (user docs: every feature and how to use it)
 .gitignore            - __pycache__, .pyc/.pyo, .zip, .claude/, docs/git2.md, .venv/, *.egg-info/, build/, dist/
 ```
 
-106 tools in total (105 Blender tools + get_usage_guide).
+108 tools in total (107 Blender tools + get_usage_guide).
 
 ---
 
@@ -165,7 +165,7 @@ Most new functionality does NOT need a new structured tool. If a user asks for s
 ```bash
 YAB_MCP_TOKEN=<token> python -m yab_mcp --check
 ```
-Prints `MCP server OK: 106 tools (yab-mcp 2.3.1)`, the add-on version and whether Python code is allowed, or why the add-on is not reachable. `python server/main.py --check` (old path) still works.
+Prints `MCP server OK: 108 tools (yab-mcp 2.3.1)`, the add-on version and whether Python code is allowed, or why the add-on is not reachable. `python server/main.py --check` (old path) still works.
 
 **Smoke test** (direct TCP, reads `YAB_MCP_TOKEN`):
 ```bash
@@ -246,6 +246,14 @@ The client must be restarted to pick up config changes. Optional env: `YAB_MCP_P
 17. **Python 3.13 threads**: `threading.Thread.start()` raises the audit event `_thread.start_joinable_thread`, not `_thread.start_new_thread`. The guard blocks both.
 
 18. **The add-on lives inside the package** (`yab_mcp/addon`) but must never be imported by the server: it imports `bpy`. It is only zipped and installed into Blender.
+
+19. **Blender goes online by itself (5.2+).** Remote asset libraries are downloaded later, by Blender, in its own process, so the audit hook never sees AI-sent code behind it. `_online_state()` / `_restore_online()` in `handlers/code.py` compare online access, asset libraries and extension repositories before and after each run and undo what the code opened up. Not covered: a timer left behind that changes those preferences later.
+
+20. **C functions without audit events**: `_posixsubprocess.fork_exec` (used by `multiprocessing` spawn) raises none, so `_refuse_from_agent()` wraps it. On Windows the event is `_winapi.CreateProcess`.
+
+21. **Node group inputs**: `mod["Socket_2"]` until 5.1, `mod.properties.inputs.Socket_2.value` from 5.2. Always go through `group_inputs()` / `set_group_input()` in `handlers/common.py`; compositor effects (5.3) use the same ones.
+
+22. **`bpy.ops.x.y` exists for any name.** Use `has_operator()` in `handlers/common.py` to check whether this Blender has it.
 
 ---
 

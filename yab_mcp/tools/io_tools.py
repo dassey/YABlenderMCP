@@ -13,6 +13,7 @@ def register(mcp: FastMCP):
         """Import a file into Blender.
 
         Formats: .fbx, .obj, .glb, .gltf, .stl, .ply, .abc, .usd/.usda/.usdc/.usdz,
+        .spz and splat .ply (3D Gaussian splats, Blender 5.3+),
         .svg (as curves - extrude them for 2D-to-3D), .3mf (geometry of 3MF/Bambu Studio
         projects). target_size scales the import so its largest side has that size (scene
         units); drop_to_ground puts it on z=0; center centres it on the origin in X/Y.
@@ -27,7 +28,7 @@ def register(mcp: FastMCP):
 
         Formats: .fbx, .obj, .glb, .gltf, .stl, .ply, .abc, .usd/.usda/.usdc/.usdz.
         options: format-specific exporter settings. For 3D printing use export_print
-        (millimeters, .3mf/.stl, checks).
+        (millimeters, .3mf/.stl, checks). Gaussian splats can't be exported.
         """
         return send("export_file", params_of(filepath=filepath, objects=objects, options=jparse(options)))
 

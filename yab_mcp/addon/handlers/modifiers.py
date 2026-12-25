@@ -3,7 +3,8 @@
 import bpy
 
 from . import register_handler
-from .common import get_object, object_mode, rounded, select_only, world_bbox
+from .common import (get_object, group_inputs, object_mode, resolve_id, rounded, select_only, set_group_input,
+                     world_bbox)
 
 # Settings that can freeze Blender if set too high.
 _LIMITS = {("SUBSURF", "levels"): 6, ("SUBSURF", "render_levels"): 6, ("MULTIRES", "levels"): 6,
@@ -18,14 +19,20 @@ def _check_limits(mod, key, value):
 
 
 def _set_mod_attr(mod, key, val):
+    if key not in mod.bl_rna.properties and mod.type == "NODES":
+        try:
+            set_group_input(mod, key, val)
+        except KeyError:
+            inputs = [f"{i['name']} ({i['identifier']})" for i in group_inputs(mod)]
+            raise ValueError(f"'{key}' is not an input of this Geometry Nodes modifier. Inputs: "
+                             f"{', '.join(inputs) or 'none (set node_group first)'}") from None
+        mod.id_data.update_tag()
+        return
     if key not in mod.bl_rna.properties:
         writable = [p.identifier for p in mod.bl_rna.properties if not p.is_readonly and p.identifier != "rna_type"]
         raise ValueError(f"'{key}' is not a {mod.type} setting. Valid: {', '.join(writable)}")
     _check_limits(mod, key, val)
-    if isinstance(val, str) and mod.bl_rna.properties[key].type == "POINTER":
-        val = get_object(val) if key in ("object", "offset_object", "mirror_object", "target", "start_cap",
-                                         "end_cap", "curve", "origin") else val
-    setattr(mod, key, val)
+    setattr(mod, key, resolve_id(mod.bl_rna.properties[key], val))
 
 
 def list_modifiers(object_name: str) -> dict:
@@ -46,12 +53,15 @@ def list_modifiers(object_name: str) -> dict:
                 value = getattr(mod, prop.identifier)
                 if value is not None and hasattr(value, "name"):
                     settings[prop.identifier] = value.name
-        modifiers.append({
+        entry = {
             "name": mod.name,
             "type": mod.type,
             "show_viewport": mod.show_viewport,
             "settings": settings,
-        })
+        }
+        if mod.type == "NODES":
+            entry["inputs"] = group_inputs(mod)
+        modifiers.append(entry)
     return {"object": obj.name, "modifiers": modifiers}
 
 
@@ -69,7 +79,8 @@ def add_modifier(object_name: str, type: str, name: str = "", settings=None) -> 
         raise ValueError(f"Unknown modifier type '{type}'. Valid: {', '.join(valid)}")
 
     try:
-        for key, val in (settings or {}).items():
+        # node_group first: the other settings may be its inputs.
+        for key, val in sorted((settings or {}).items(), key=lambda kv: kv[0] != "node_group"):
             _set_mod_attr(mod, key, val)
     except Exception:
         obj.modifiers.remove(mod)
