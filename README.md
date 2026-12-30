@@ -129,7 +129,7 @@ Environment variables for the MCP server (set them in the client config's `env`)
 |---|---|---|
 | `YAB_MCP_HOST` | `127.0.0.1` | Where the add-on listens |
 | `YAB_MCP_PORT` | `9001` | Add-on port; must match the add-on's **Port** |
-| `YAB_MCP_TIMEOUT` | `180` | Seconds to wait for a command (long tools raise their own limit) |
+| `YAB_MCP_TIMEOUT` | `180` | Seconds to wait for a command (quick lookups give up after 15; long tools raise their own limit) |
 | `YAB_MCP_TOKEN` | printed by the installer | Shared secret; must match the add-on's **Token** |
 | `YAB_MCP_TOOLSETS` | all | Only expose these tool groups (see below) |
 | `PYTHONUTF8` | | Set to `1` on Windows |

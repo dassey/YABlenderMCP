@@ -13,6 +13,10 @@ from .compat import ToolError
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 9001
 DEFAULT_TIMEOUT = 180.0
+# Lookups that normally answer in milliseconds: give up early when Blender is stuck.
+QUICK_TIMEOUT = 15.0
+_QUICK_PREFIXES = ("get_", "list_", "find_", "search_", "ping")
+_NOT_QUICK = {"get_viewport_screenshot"}  # may have to compile shaders first
 
 
 def env(name: str, default: str = "") -> str:
@@ -70,12 +74,15 @@ class BlenderConnection:
                     "Not connected to Blender. Make sure Blender is running "
                     "and the YABlenderMCP add-on server is started."
                 )
+            wait, grace = timeout or self.timeout, 15.0
+            if not timeout and command_type.startswith(_QUICK_PREFIXES) and command_type not in _NOT_QUICK:
+                wait, grace = min(self.timeout, QUICK_TIMEOUT), 3.0
+                timeout = wait
             command: dict[str, Any] = {"type": command_type, "params": params or {}}
             if timeout:
                 command["timeout"] = timeout
             if self.token:
                 command["token"] = self.token
-            wait = timeout or self.timeout
             try:
                 self._sock.sendall(json.dumps(command).encode("utf-8") + b"\n")
             except OSError:
@@ -83,7 +90,7 @@ class BlenderConnection:
                 raise ToolError("Lost connection to Blender.")
 
             # Blender reports its own timeout first; the socket waits a little longer.
-            self._sock.settimeout(wait + 15.0)
+            self._sock.settimeout(wait + grace)
             response = self._read_response(wait)
 
         if response.get("status") == "error":

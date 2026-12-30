@@ -96,7 +96,7 @@ or
 {"status": "error", "message": "ValueError: Object 'Foo' not found. Did you mean: Foo.001?"}
 ```
 
-- Default timeout 180 s (`YAB_MCP_TIMEOUT`); long tools pass their own.
+- Default timeout 180 s (`YAB_MCP_TIMEOUT`); lookups (`get_`, `list_`, `find_`, `search_`) give up after 15 s (`QUICK_TIMEOUT` in `connection.py`); long tools pass their own.
 - The addon also accepts old un-terminated JSON messages; a line that is not JSON drops the client (cross-protocol protection).
 - `_dispatch` checks, in order: known command, render running (non-read-only commands are refused), parameters bind to the handler signature, then runs it.
 - **Undo:** commands run inside the internal operator `yab_mcp.run_command` (`bl_options={"UNDO","INTERNAL"}`), called with `("EXEC_DEFAULT", True)` so exactly one undo step is pushed per command. Read-only commands (name starts with `get_`, `list_`, `find_`, `measure_`, `check_`, `analyze_`, `search_`, `capture_`, `compare_`, `snapshot_`, `diff_`, `ping`) and `_UNWRAPPED` ones (file load/save, undo/redo, renders, view changes) skip the wrapper.
