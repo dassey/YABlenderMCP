@@ -17,18 +17,7 @@ YABlenderMCP (short name `yab-mcp`) is an MCP server that lets an AI agent work 
 
 ## Install
 
-Close Blender first. Then either:
-
-**From PyPI**
-
-```bash
-pip install yab-mcp
-yab-mcp install
-```
-
-With [uv](https://docs.astral.sh/uv/): `uvx yab-mcp install`.
-
-**From a clone** (stays up to date with `git pull`)
+Close Blender first. Then clone this repository:
 
 ```bash
 git clone https://github.com/dassey/YABlenderMCP.git
@@ -36,7 +25,7 @@ cd YABlenderMCP
 python -m venv .venv
 ```
 
-Then `.venv\Scripts\python install.py` on Windows, or `.venv/bin/python install.py` on macOS / Linux. `install.py` installs the folder into `.venv` and runs `yab-mcp install`.
+Then `.venv\Scripts\python install.py` on Windows, or `.venv/bin/python install.py` on macOS / Linux. `install.py` installs the folder into `.venv` and runs `yab-mcp install`. The `yab-mcp` command is in the same folder as that Python (`.venv\Scripts` or `.venv/bin`); activate the venv or use its full path when you run it yourself.
 
 `yab-mcp install`:
 
@@ -61,9 +50,7 @@ Put the printed entry in your MCP client's config, restart the client and open B
 }
 ```
 
-When the installer ran through uvx, the entry is `"command": "uvx", "args": ["yab-mcp"]` instead.
-
-| `yab-mcp install` option | Use |
+| `install.py` / `yab-mcp install` option | Use |
 |---|---|
 | `--blender PATH` | Blender executable, if it isn't found automatically (it checks `BLENDER`, `PATH` and the default install folders). Windows default: `C:\Program Files\Blender Foundation\Blender 5.1\blender.exe`; macOS: `/Applications/Blender.app/Contents/MacOS/Blender`. |
 | `--port N` | Use another port than 9001; the printed entry includes it. |
@@ -74,13 +61,13 @@ When the installer ran through uvx, the entry is `"command": "uvx", "args": ["ya
 | `--skip-verify` | Skip the headless self-test. |
 | `--force` | Install even if Blender seems to be running. |
 
-**Update:** `pip install -U yab-mcp` (or `git pull`), then `yab-mcp install` again (`python install.py` in a clone). Restart Blender and the MCP client.
+**Update:** close Blender, run `git pull`, then run `install.py` again with the same Python. Restart Blender and the MCP client.
 
-**Uninstall:** `yab-mcp uninstall` (add `--skill-dir DIR` to remove the skill too), remove the `yab-mcp` entry from the MCP client config, then `pip uninstall yab-mcp`.
+**Uninstall:** `yab-mcp uninstall` (add `--skill-dir DIR` to remove the skill too), remove the `yab-mcp` entry from the MCP client config, then delete the cloned folder.
 
 **Manual install** (no installer):
 
-1. `pip install yab-mcp` (or `pip install -e .` in a clone), then `yab-mcp build-addon` to write `yab-mcp-addon.zip`.
+1. In the clone, run `python -m pip install -e .` with the venv's Python, then `yab-mcp build-addon` to write `yab-mcp-addon.zip`.
 2. In Blender: Edit > Preferences > Add-ons > dropdown (top right) > **Install from Disk...** > pick `yab-mcp-addon.zip` > enable **YABlenderMCP**. First remove older versions (called BlenderMCP before 2.1) and any other Blender MCP add-on.
 3. 3D viewport > press N > **YABlenderMCP** tab > **Start Server** (or tick **Start server when Blender opens**).
 4. Add a client entry like the one above, with `command` set to that Python and `args` to `["-m", "yab_mcp"]`. Either set a Token in the add-on preferences and the same value as `YAB_MCP_TOKEN`, or leave both empty.
@@ -95,7 +82,7 @@ Follow these steps in order.
 
 1. Check `python --version` is 3.10 or newer (on Windows, `py -3 --version` if `python` is missing). Check that Blender 5.1 or newer is installed. If either is missing, stop and ask the user to install it. Blender downloads: https://www.blender.org/download/ (older versions: https://download.blender.org/release/).
 2. Ask the user to close Blender. The installer refuses to run while Blender is open, because Blender would overwrite the new preferences when it quits.
-3. Install exactly as in [Install](#install): `pip install yab-mcp` and `yab-mcp install`, or the clone route. If your client supports Agent Skills, add `--skill-dir "<your client's skills folder>"`.
+3. Install exactly as in [Install](#install): clone, create the venv, run `install.py` with the venv's Python. If your client supports Agent Skills, add `--skill-dir "<your client's skills folder>"` to `install.py`.
    - Success: exit code 0 and a last line starting with `OK:`.
    - `FAILED: Blender not found`: run it again with `--blender "<full path to the Blender executable>"`.
    - Any other `FAILED:` line: report it to the user word for word.
